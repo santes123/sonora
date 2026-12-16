@@ -9,6 +9,7 @@ import { OfflineProvider } from './context/OfflineContext'
 import { PlayerProvider } from './context/PlayerContext'
 import { SettingsProvider } from './context/SettingsContext'
 import { ToastProvider } from './context/ToastContext'
+import { ServiceWorkerUpdater } from './components/ServiceWorkerUpdater'
 import { ApiError } from './lib/api'
 import './index.css'
 
@@ -49,6 +50,10 @@ createRoot(container).render(
                   <BrowserRouter>
                     <App />
                   </BrowserRouter>
+                  {/* Registro del service worker: vive dentro de los
+                      providers para poder avisar con un toast cuando hay
+                      una versión nueva. */}
+                  <ServiceWorkerUpdater />
                 </PlayerProvider>
               </OfflineProvider>
             </LikesProvider>

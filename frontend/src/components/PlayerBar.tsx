@@ -18,6 +18,17 @@ import { LikeButton } from './LikeButton'
 import { usePlayer } from '../context/PlayerContext'
 import { cn, formatDuration } from '../lib/format'
 
+/**
+ * Botón compacto del reproductor.
+ *
+ * En móvil portrait la barra es estrecha: los botones achicados (`size-8`)
+ * dejan sitio a la portada y al título. A partir de `sm` recuperan el tamaño
+ * normal. No se usa `icon-btn` porque su `size-9` chocaría con el tamaño
+ * compacto en móvil.
+ */
+const CONTROL_BTN =
+  'text-ink-300 hover:bg-ink-800 hover:text-ink-100 disabled:opacity-40 inline-flex size-8 items-center justify-center rounded-full transition-colors sm:size-9'
+
 export function PlayerBar() {
   const {
     queue,
@@ -91,18 +102,24 @@ export function PlayerBar() {
       </div>
 
       <div className="mx-auto flex h-20 w-full max-w-[1500px] items-center gap-2 px-3 sm:gap-4 sm:px-4">
-        <div className="flex min-w-0 flex-1 items-center gap-3">
-          <Cover
-            src={current?.cover_url}
-            alt={current ? `Portada de ${current.title}` : 'Sin reproducción'}
-            className="size-12"
-            rounded="rounded-lg"
-            iconClassName="size-5"
-          />
+        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+          <Link to="/now-playing" aria-label="Ver la reproducción actual" className="shrink-0">
+            <Cover
+              src={current?.cover_url}
+              alt={current ? `Portada de ${current.title}` : 'Sin reproducción'}
+              className="size-10 sm:size-12"
+              rounded="rounded-lg"
+              iconClassName="size-5"
+            />
+          </Link>
+
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-white">
+            <Link
+              to="/now-playing"
+              className="block truncate text-sm font-semibold text-white hover:text-accent-soft hover:underline"
+            >
               {current ? current.title : 'Nada en reproducción'}
-            </p>
+            </Link>
             <p className="text-ink-300 truncate text-xs">
               {current ? (
                 current.artist?.id ? (
@@ -125,11 +142,14 @@ export function PlayerBar() {
         </div>
 
         <div className="flex flex-none flex-col items-center gap-1 lg:flex-1">
-          <div className="flex items-center gap-1 sm:gap-2">
+          <div className="flex items-center gap-0.5 sm:gap-2">
+            {/* El aleatorio se reserva para pantallas con sitio: en móvil
+                portrait está en la página de reproducción actual, donde sí
+                caben todos los controles. */}
             <button
               type="button"
               onClick={toggleShuffle}
-              className={cn('icon-btn hidden sm:inline-flex', shuffle && 'text-accent-soft')}
+              className={cn(CONTROL_BTN, 'hidden sm:inline-flex', shuffle && 'text-accent-soft')}
               aria-label={shuffle ? 'Desactivar reproducción aleatoria' : 'Activar reproducción aleatoria'}
               aria-pressed={shuffle}
               title="Aleatorio"
@@ -141,24 +161,24 @@ export function PlayerBar() {
               type="button"
               onClick={previous}
               disabled={!current}
-              className="icon-btn"
+              className={CONTROL_BTN}
               aria-label="Canción anterior"
               title="Anterior"
             >
-              <SkipBack className="size-5 fill-current" aria-hidden="true" />
+              <SkipBack className="size-4 fill-current sm:size-5" aria-hidden="true" />
             </button>
 
             <button
               type="button"
               onClick={togglePlay}
               disabled={!current}
-              className="bg-accent hover:bg-accent-strong flex size-10 items-center justify-center rounded-full text-white transition-colors disabled:opacity-40"
+              className="bg-accent hover:bg-accent-strong flex size-9 items-center justify-center rounded-full text-white transition-colors disabled:opacity-40 sm:size-10"
               aria-label={isPlaying ? 'Pausar' : 'Reproducir'}
             >
               {isPlaying ? (
-                <Pause className="size-5 fill-current" aria-hidden="true" />
+                <Pause className="size-4 fill-current sm:size-5" aria-hidden="true" />
               ) : (
-                <Play className="ml-0.5 size-5 fill-current" aria-hidden="true" />
+                <Play className="ml-0.5 size-4 fill-current sm:size-5" aria-hidden="true" />
               )}
             </button>
 
@@ -166,17 +186,19 @@ export function PlayerBar() {
               type="button"
               onClick={next}
               disabled={!current}
-              className="icon-btn"
+              className={CONTROL_BTN}
               aria-label="Canción siguiente"
               title="Siguiente"
             >
-              <SkipForward className="size-5 fill-current" aria-hidden="true" />
+              <SkipForward className="size-4 fill-current sm:size-5" aria-hidden="true" />
             </button>
 
+            {/* Repetición: visible también en móvil portrait y activada por
+                defecto (repite la cola). */}
             <button
               type="button"
               onClick={cycleRepeat}
-              className={cn('icon-btn hidden sm:inline-flex', repeat !== 'off' && 'text-accent-soft')}
+              className={cn(CONTROL_BTN, repeat !== 'off' && 'text-accent-soft')}
               aria-label={
                 repeat === 'off'
                   ? 'Activar repetición'

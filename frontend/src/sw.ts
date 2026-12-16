@@ -59,7 +59,13 @@ self.addEventListener('install', (event) => {
         }),
       )
 
-      await self.skipWaiting()
+      // NO se llama a `skipWaiting()` aquí a propósito.
+      //
+      // Si el service worker nuevo tomara el control inmediatamente, la
+      // página se recargaría y la música se cortaría de golpe (justo lo que
+      // pasaba con el móvil bloqueado). El nuevo worker queda en espera y
+      // solo se activa cuando la aplicación se lo pide (ver el mensaje
+      // `SKIP_WAITING`), que lo hace cuando no hay nada sonando.
     })(),
   )
 })
@@ -213,12 +219,28 @@ interface KeyMessage {
   key?: string
 }
 
-type OfflineMessage = CacheAudioMessage | KeyMessage | { type: 'PING' } | { type: 'CLEAR_AUDIO' }
+type OfflineMessage =
+  | CacheAudioMessage
+  | KeyMessage
+  | { type: 'PING' }
+  | { type: 'CLEAR_AUDIO' }
+  | { type: 'SKIP_WAITING' }
 
 async function handleMessage(message: OfflineMessage): Promise<unknown> {
   switch (message.type) {
     case 'PING':
       return { type: 'PONG', cache: AUDIO_CACHE }
+
+    /**
+     * La aplicación pide activar la versión nueva del service worker.
+     *
+     * Solo se envía cuando no hay música sonando: en ese momento recargar la
+     * página no corta nada.
+     */
+    case 'SKIP_WAITING':
+      await self.skipWaiting()
+
+      return { type: 'SKIP_WAITING_DONE' }
 
     case 'CACHE_AUDIO': {
       const cache = await caches.open(AUDIO_CACHE)

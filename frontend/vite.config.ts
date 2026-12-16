@@ -26,7 +26,14 @@ export default defineConfig({
       strategies: 'injectManifest',
       srcDir: 'src',
       filename: 'sw.ts',
-      registerType: 'autoUpdate',
+      // La actualización NO se aplica sola: se encola y solo se instala
+      // cuando no hay música sonando (ver `src/lib/app-update.ts`). En modo
+      // `autoUpdate` cada despliegue recargaba la página y cortaba el
+      // audio de golpe en el móvil.
+      registerType: 'prompt',
+      // El registro es manual (`src/components/ServiceWorkerUpdater.tsx`):
+      // hace falta decidir cuándo aplicar la actualización.
+      injectRegister: null,
       includeAssets: ['favicon.svg', 'icons/icon-192.png', 'icons/icon-512.png'],
       manifest: {
         name: 'Sonora — tu música',

@@ -11,11 +11,22 @@ import {
 } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
+import { setUpdateBlocked } from '../lib/app-update'
+import {
+  clearPlayerState,
+  readPlayerState,
+  readRepeatMode,
+  readShuffle,
+  writePlayerState,
+  writeRepeatMode,
+  writeShuffle,
+  type RepeatMode,
+} from '../lib/player-state'
 import { useOffline } from './OfflineContext'
 import { useToast } from './ToastContext'
 import type { Song } from '../types'
 
-export type RepeatMode = 'off' | 'all' | 'one'
+export type { RepeatMode }
 
 interface PlayerContextValue {
   queue: Song[]
@@ -44,6 +55,18 @@ interface PlayerContextValue {
 const PlayerContext = createContext<PlayerContextValue | null>(null)
 
 const VOLUME_KEY = 'sonora:volume'
+
+/**
+ * Cada cuánto se despierta al service worker mientras suena música.
+ *
+ * Un service worker ocioso puede ser terminado por el navegador. El ping lo
+ * mantiene vivo durante la reproducción, que es justo cuando hace falta: el
+ * audio se sirve a través de él.
+ */
+const KEEP_ALIVE_MS = 20_000
+
+/** Cada cuánto se guarda la posición en el almacenamiento local. */
+const PERSIST_INTERVAL_MS = 4_000
 
 function fisherYates(values: number[]): number[] {
   const result = [...values]
@@ -78,12 +101,19 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [duration, setDuration] = useState(0)
   const [volume, setVolumeState] = useState(initialVolume)
   const [muted, setMuted] = useState(false)
-  const [shuffle, setShuffle] = useState(false)
-  const [repeat, setRepeat] = useState<RepeatMode>('off')
+  const [shuffle, setShuffle] = useState<boolean>(() => readShuffle())
+  // Por defecto se repite la cola: es lo que se espera al darle a "reproducir"
+  // en una lista (la lista se escucha en bucle).
+  const [repeat, setRepeat] = useState<RepeatMode>(() => readRepeatMode())
 
   // Pista ya registrada en el historial. Evita contar dos veces la misma
   // canción cuando el usuario pausa y reanuda.
   const recordedSongRef = useRef<number | null>(null)
+  // Posición a la que hay que saltar cuando cargan los metadatos (al
+  // restaurar la sesión anterior).
+  const pendingSeekRef = useRef<number | null>(null)
+  // Marca de tiempo del último guardado del estado.
+  const lastPersistRef = useRef(0)
   const queryClient = useQueryClient()
   const { isOnline, isDownloaded, markAccessed } = useOffline()
   const toast = useToast()
@@ -142,7 +172,29 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         return
       }
 
-      playQueue([song])
+      // Una canción suelta se reproduce dentro del catálogo completo: así
+      // "siguiente" lleva a otra canción y, con la repetición activada, la
+      // música no se queda enganchada a la misma canción para siempre.
+      const start = async () => {
+        try {
+          const catalogue = await api.songs({ per_page: 100 })
+          const songs = catalogue.data ?? []
+
+          if (songs.length > 0) {
+            const index = songs.findIndex((item) => item.id === song.id)
+
+            playQueue(songs, index >= 0 ? index : 0)
+
+            return
+          }
+        } catch {
+          // Sin catálogo no hay cola: se reproduce solo la canción.
+        }
+
+        playQueue([song])
+      }
+
+      void start()
     },
     [current, playQueue, toast],
   )
@@ -231,10 +283,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
 
     setShuffle(enabled)
+    writeShuffle(enabled)
   }, [shuffle, queue, order, cursor, current])
 
   const cycleRepeat = useCallback(() => {
-    setRepeat((mode) => (mode === 'off' ? 'all' : mode === 'all' ? 'one' : 'off'))
+    setRepeat((mode) => {
+      const next = mode === 'off' ? 'all' : mode === 'all' ? 'one' : 'off'
+
+      writeRepeatMode(next)
+
+      return next
+    })
   }, [])
 
   const addToQueue = useCallback(
@@ -266,6 +325,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     setIsPlaying(false)
     setCurrentTime(0)
     setDuration(0)
+    clearPlayerState()
   }, [])
 
   // Carga el audio cuando cambia la canción actual.
@@ -294,8 +354,27 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     audio.src = current.stream_url
     audio.load()
     recordedSongRef.current = null
-    setCurrentTime(0)
     setDuration(0)
+
+    // Al restaurar la sesión anterior, la canción vuelve por donde estaba.
+    // Se salta aquí (y no al cargar los metadatos) para que la posición no
+    // dependa del orden en que lleguen los eventos del elemento de audio.
+    const pending = pendingSeekRef.current
+
+    if (pending !== null && pending > 0) {
+      pendingSeekRef.current = null
+
+      try {
+        audio.currentTime = pending
+      } catch {
+        // Algunos navegadores rechazan saltar antes de tener datos: no es
+        // grave, la canción empieza desde el principio.
+      }
+
+      setCurrentTime(pending)
+    } else {
+      setCurrentTime(0)
+    }
   }, [current])
 
   // Sincroniza play/pause del elemento con el estado.
@@ -320,6 +399,26 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       audio.volume = muted ? 0 : volume
     }
   }, [volume, muted])
+
+  /**
+   * Reproducción en segundo plano: el atributo `playsinline` y los permisos.
+   *
+   * iOS solo mantiene el audio en pantalla bloqueada si el elemento se
+   * reproduce en línea (no a pantalla completa) y la sesión multimedia está
+   * activa. En Android, lo que mantiene el proceso vivo es que haya una
+   * sesión multimedia con metadatos.
+   */
+  useEffect(() => {
+    const audio = audioRef.current
+
+    if (!audio) {
+      return
+    }
+
+    // `webkit-playsinline` es la forma antigua del atributo: se añade por
+    // compatibilidad con versiones antiguas de iOS.
+    audio.setAttribute('webkit-playsinline', 'true')
+  }, [])
 
   // Media Session: metadatos y controles del sistema operativo/bloqueo.
   useEffect(() => {
@@ -361,6 +460,163 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
   }, [isPlaying])
 
+  /**
+   * Posición de la sesión multimedia.
+   *
+   * Sin ella, la pantalla de bloqueo del móvil muestra la barra de progreso
+   * vacía o congelada, y en Android el sistema puede creerse que no hay
+   * nada reproduciéndose.
+   */
+  useEffect(() => {
+    if (!('mediaSession' in navigator) || typeof navigator.mediaSession.setPositionState !== 'function') {
+      return
+    }
+
+    if (duration <= 0 || !Number.isFinite(duration)) {
+      return
+    }
+
+    try {
+      navigator.mediaSession.setPositionState({
+        duration,
+        playbackRate: 1,
+        position: Math.min(Math.max(currentTime, 0), duration),
+      })
+    } catch {
+      // Algunos navegadores rechazan estados incoherentes: es inocuo.
+    }
+  }, [currentTime, duration, isPlaying])
+
+  /**
+   * El sistema puede pausar el audio por su cuenta (una llamada entrante, el
+   * ahorro de energía del fabricante o el bloqueo de pantalla).
+   *
+   * Cuando la aplicación vuelve a primer plano se comprueba si el audio
+   * sigue sonando y, si no, se reanuda: sin esto, la música se queda
+   * callada para siempre después de una interrupción.
+   */
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      const audio = audioRef.current
+
+      if (!audio || !isPlaying) {
+        return
+      }
+
+      if (document.visibilityState === 'visible' && audio.paused && current?.stream_url) {
+        void audio.play().catch(() => undefined)
+      }
+    }
+
+    document.addEventListener('visibilitychange', onVisibilityChange)
+
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange)
+  }, [isPlaying, current])
+
+  /**
+   * Mantiene vivo el service worker mientras suena.
+   *
+   * El audio se sirve a través del service worker: si el navegador lo
+   * termina por inactividad durante una canción larga, la reproducción se
+   * corta a mitad.
+   */
+  useEffect(() => {
+    if (!isPlaying) {
+      return
+    }
+
+    const timer = window.setInterval(() => {
+      navigator.serviceWorker?.controller?.postMessage({ type: 'PING' })
+    }, KEEP_ALIVE_MS)
+
+    return () => window.clearInterval(timer)
+  }, [isPlaying])
+
+  /**
+   * Estado en segundo plano: con música sonando no se recarga la página.
+   *
+   * La actualización del service worker espera a que el usuario pare la
+   * música (ver `lib/app-update.ts`).
+   */
+  useEffect(() => {
+    setUpdateBlocked(isPlaying)
+  }, [isPlaying])
+
+  /**
+   * Guarda la posición para poder retomarla.
+   *
+   * Si el sistema cierra la PWA (o el navegador mata la pestaña), al volver
+   * a abrir la aplicación la canción sigue ahí, en el mismo punto.
+   */
+  useEffect(() => {
+    if (!current) {
+      return
+    }
+
+    const now = Date.now()
+
+    if (now - lastPersistRef.current < PERSIST_INTERVAL_MS) {
+      return
+    }
+
+    lastPersistRef.current = now
+
+    writePlayerState({
+      songId: current.id,
+      position: currentTime,
+      repeat,
+      shuffle,
+    })
+  }, [current, currentTime, repeat, shuffle])
+
+  /**
+   * Restaura la última canción escuchada.
+   *
+   * No se reproduce sola (los navegadores bloquean la reproducción
+   * automática sin que el usuario toque algo): se deja cargada y en su
+   * posición, lista para seguir.
+   */
+  useEffect(() => {
+    const saved = readPlayerState()
+
+    if (!saved) {
+      return
+    }
+
+    let cancelled = false
+
+    void api
+      .song(saved.songId)
+      .then((song) => {
+        if (cancelled || song.is_deleted) {
+          return
+        }
+
+        setQueue([song])
+        setOrder([0])
+        setCursor(0)
+        setIsPlaying(false)
+        pendingSeekRef.current = saved.position
+
+        if (saved.position > 5) {
+          toast.info('Continuamos donde lo dejaste.')
+        }
+      })
+      .catch(() => {
+        // La canción ya no existe: se olvida el estado guardado.
+        clearPlayerState()
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [toast])
+
+  /**
+   * Al terminar una canción: se repite la misma (modo "una") o se pasa a la
+   * siguiente. Con la repetición de cola activada, `next` vuelve al
+   * principio cuando se acaba la lista.
+   */
   const handleEnded = useCallback(() => {
     const audio = audioRef.current
 
@@ -474,7 +730,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       {children}
       <audio
         ref={audioRef}
-        preload="metadata"
+        preload="auto"
+        // Sin `playsinline`, iOS abre el audio a pantalla completa y deja de
+        // reproducir en segundo plano.
+        playsInline
         onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
         onDurationChange={(event) => {
           const value = event.currentTarget.duration
@@ -486,6 +745,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }}
         onEnded={handleEnded}
         onPlaying={handlePlaying}
+        // No se escucha el evento `pause` a propósito: al cambiar de fuente
+        // el navegador emite `pause` (el algoritmo de carga pone el elemento
+        // en pausa), y con ese manejador la siguiente canción se paraba
+        // nada más empezar.
+        onPlay={() => setIsPlaying(true)}
         onError={() => {
           setIsPlaying(false)
 

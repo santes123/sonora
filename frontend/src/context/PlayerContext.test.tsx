@@ -14,10 +14,14 @@ const recordPlay = vi.fn()
 const toastInfo = vi.fn()
 const toastError = vi.fn()
 const toastSuccess = vi.fn()
+const fetchSong = vi.fn()
+const fetchSongs = vi.fn()
 
 vi.mock('../lib/api', () => ({
   api: {
     recordPlay: (...args: unknown[]) => recordPlay(...args),
+    song: (...args: unknown[]) => fetchSong(...args),
+    songs: (...args: unknown[]) => fetchSongs(...args),
   },
   firstError: (error: unknown) => (error instanceof Error ? error.message : 'error'),
 }))
@@ -61,7 +65,7 @@ const deletedSong: Song = {
 }
 
 function Harness() {
-  const { playSong, playQueue, current, queue } = usePlayer()
+  const { playSong, playQueue, current, queue, repeat, currentTime } = usePlayer()
 
   return (
     <div>
@@ -76,6 +80,8 @@ function Harness() {
       </button>
       <span data-testid="current">{current?.title ?? '—'}</span>
       <span data-testid="queue">{queue.map((item) => item.title).join(',')}</span>
+      <span data-testid="repeat">{repeat}</span>
+      <span data-testid="current-time">{currentTime}</span>
     </div>
   )
 }
@@ -101,12 +107,15 @@ function renderPlayer() {
 describe('PlayerContext', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    window.localStorage.clear()
     offlineState = {
       isOnline: true,
       isDownloaded: () => false,
       markAccessed: vi.fn(),
     }
     recordPlay.mockResolvedValue({ data: { status: 'queued' } })
+    fetchSong.mockResolvedValue(song)
+    fetchSongs.mockResolvedValue({ data: [song], meta: {} })
   })
 
   it('carga la canción en el elemento de audio', async () => {
@@ -117,7 +126,8 @@ describe('PlayerContext', () => {
     })
 
     await waitFor(() => expect(screen.getByTestId('current')).toHaveTextContent('Luz de Verano'))
-    expect(audio.src).toContain('/api/v1/media/abc')
+    // El atributo `src` lo pone el reproductor cuando carga la canción.
+    await waitFor(() => expect(audio.src).toContain('/api/v1/media/abc'))
   })
 
   it('avisa cuando la canción no está disponible sin conexión', async () => {
@@ -203,5 +213,39 @@ describe('PlayerContext', () => {
     await waitFor(() => expect(screen.getByTestId('current')).toHaveTextContent('Luz de Verano'))
     expect(screen.getByTestId('queue')).toHaveTextContent('Luz de Verano')
     expect(screen.getByTestId('queue')).not.toHaveTextContent('Canción Retirada')
+  })
+
+  it('repite la cola por defecto', () => {
+    renderPlayer()
+
+    expect(screen.getByTestId('repeat')).toHaveTextContent('all')
+  })
+
+  /**
+   * En iOS, el audio sin `playsinline` se abre a pantalla completa y deja de
+   * reproducirse en segundo plano.
+   */
+  it('reproduce el audio en línea para poder seguir sonando con el móvil bloqueado', () => {
+    const { audio } = renderPlayer()
+
+    expect(audio.hasAttribute('playsinline')).toBe(true)
+  })
+
+  it('restaura la canción de la sesión anterior en su posición', async () => {
+    window.localStorage.setItem(
+      'sonora:player-state',
+      JSON.stringify({
+        songId: song.id,
+        position: 42,
+        repeat: 'all',
+        shuffle: false,
+        savedAt: Date.now(),
+      }),
+    )
+
+    renderPlayer()
+
+    await waitFor(() => expect(screen.getByTestId('current')).toHaveTextContent('Luz de Verano'))
+    await waitFor(() => expect(screen.getByTestId('current-time')).toHaveTextContent('42'))
   })
 })
