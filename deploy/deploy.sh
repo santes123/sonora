@@ -425,6 +425,35 @@ for i in $(seq 1 30); do
     sleep 2
 done
 
+# --- 6bis. Migraciones --------------------------------------------------------
+# Los despliegues cambian el esquema (tablas nuevas, columnas nuevas). Si una
+# migración no se aplica, la aplicación se queda con el código nuevo y el
+# esquema viejo: eso es un error silencioso muy difícil de ver, así que aquí
+# se aplica y, si falla, el despliegue se detiene.
+#
+# El contenedor arranca con RUN_MIGRATIONS=false (migrar en cada arranque
+# impide reiniciar la app sin tocar la base de datos), de modo que la
+# migración la aplica el propio despliegue.
+log "Aplicando migraciones"
+
+# Se espera a que la app esté sana: si se migra mientras el entrypoint está
+# generando las cachés de Laravel, los dos tocan bootstrap/cache a la vez.
+for i in $(seq 1 30); do
+    if $DOCKER compose --env-file backend/.env.production -f docker-compose.prod.yml ps app \
+        | grep -q healthy; then
+        break
+    fi
+    sleep 2
+done
+
+if $DOCKER compose --env-file backend/.env.production -f docker-compose.prod.yml \
+    exec -T app php artisan migrate --force; then
+    ok "Migraciones aplicadas."
+else
+    die "Fallaron las migraciones. La aplicacion puede no funcionar con el esquema anterior.
+  Revisa el estado con: $DOCKER compose --env-file backend/.env.production -f docker-compose.prod.yml logs app --tail=50"
+fi
+
 # --- 7. Publicar la SPA -----------------------------------------------------
 # La SPA se publica en un subdirectorio propio del web root (por defecto
 # "web"). Así el despliegue borra SOLO ese directorio y el resto del web root
