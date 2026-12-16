@@ -49,12 +49,16 @@ class PasswordResetMail extends Mailable
      * Enlace del frontend donde se introduce la contraseña nueva.
      *
      * La ruta sale de la configuración (`auth.password_reset.route`) para que
-     * el frontend y el email no puedan separarse.
+     * el frontend y el email no puedan separarse. La base es la del frontend
+     * (`FRONTEND_URL`), no la de la API: en desarrollo la SPA se sirve en el
+     * 5173 y la API en el 8080, así que con la URL de la API el enlace no
+     * llevaría a ninguna parte.
      */
     public function resetUrl(): string
     {
         $route = trim((string) config('auth.password_reset.route', 'reset-password'), '/');
+        $base = rtrim((string) (config('app.frontend_url') ?: config('app.url')), '/');
 
-        return rtrim((string) config('app.url'), '/').'/'.$route.'/'.$this->token;
+        return $base.'/'.$route.'/'.$this->token;
     }
 }

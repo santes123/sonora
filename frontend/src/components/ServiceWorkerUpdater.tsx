@@ -15,10 +15,26 @@ import { useToast } from '../context/ToastContext'
  * mientras suena música (`lib/app-update.ts`) y la actualización se aplica
  * en cuanto el usuario para la canción.
  */
+
+/**
+ * El registro solo puede hacerse una vez.
+ *
+ * En desarrollo, React monta los componentes dos veces (StrictMode): sin este
+ * aviso, el service worker se registraba dos veces y el aviso de "versión
+ * nueva" salía duplicado.
+ */
+let registered = false
+
 export function ServiceWorkerUpdater() {
   const toast = useToast()
 
   useEffect(() => {
+    if (registered) {
+      return
+    }
+
+    registered = true
+
     const updateSW = registerSW({
       // Se registra en el momento: la PWA debe poder escuchar sin conexión
       // desde la primera visita.
@@ -27,7 +43,7 @@ export function ServiceWorkerUpdater() {
         queueAppUpdate(() => updateSW(true))
 
         toast.info(
-          'Hay una versión nueva disponible. Se instalará al pausar la música.',
+          'Hay una versión nueva disponible. Se instalará cuando no estés escuchando.',
         )
       },
       onOfflineReady() {

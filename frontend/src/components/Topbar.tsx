@@ -99,11 +99,22 @@ export function Topbar() {
           {user ? (
             <Link
               to="/profile"
-              className="from-accent/80 to-hot/80 ml-1 flex size-9 items-center justify-center rounded-full bg-gradient-to-br text-sm font-bold text-white uppercase"
+              className="ml-1 flex size-9 items-center justify-center overflow-hidden rounded-full"
               aria-label="Perfil de usuario"
               title={user.name}
             >
-              {user.name.slice(0, 1)}
+              {/* Si la cuenta tiene avatar, se ve su foto; si no, la inicial. */}
+              {user.avatar_url ? (
+                <img
+                  src={user.avatar_url}
+                  alt=""
+                  className="size-9 rounded-full object-cover"
+                />
+              ) : (
+                <span className="from-accent/80 to-hot/80 flex size-9 items-center justify-center rounded-full bg-gradient-to-br text-sm font-bold text-white uppercase">
+                  {user.name.slice(0, 1)}
+                </span>
+              )}
             </Link>
           ) : null}
         </div>

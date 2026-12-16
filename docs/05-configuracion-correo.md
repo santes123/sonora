@@ -31,7 +31,7 @@ plantillas con valores de ejemplo y marcadores de posición (nunca secretos):
 
 ```dotenv
 # --- Correo ---
-MAIL_MAILER=smtp
+MAIL_MAILER=gmail
 MAIL_HOST=smtp.gmail.com
 MAIL_PORT=587
 MAIL_USERNAME=tu-cuenta@gmail.com
@@ -43,7 +43,7 @@ MAIL_FROM_NAME="Sonora"
 
 | Variable | Qué es | Valor |
 |---|---|---|
-| `MAIL_MAILER` | Transporte de envío | `smtp` |
+| `MAIL_MAILER` | Transporte de envío | `gmail` (o `smtp`, que usa los mismos valores) |
 | `MAIL_HOST` | Servidor SMTP | `smtp.gmail.com` |
 | `MAIL_PORT` | Puerto SMTP | `587` (TLS) |
 | `MAIL_USERNAME` | Cuenta de Gmail que envía | la dirección de Gmail |
@@ -52,9 +52,17 @@ MAIL_FROM_NAME="Sonora"
 | `MAIL_FROM_ADDRESS` | Remitente | la misma cuenta de Gmail (Gmail exige que coincida con `MAIL_USERNAME`) |
 | `MAIL_FROM_NAME` | Nombre que se ve en el email | `Sonora` |
 
-En `backend/config/mail.php` ya está el mailer `gmail` con esos valores por
-defecto; si se cambia el host o el puerto, se ajustan ahí o por variable de
-entorno.
+En `backend/config/mail.php` está el mailer `gmail` con esos valores por
+defecto (también hay un `smtp` genérico con los mismos campos). Si se cambia
+el host o el puerto, se ajustan ahí o por variable de entorno.
+
+Dos variables más, para el enlace de un solo uso:
+
+```dotenv
+# Minutos de vida del enlace y ruta del frontend donde se cambia la contraseña
+AUTH_PASSWORD_RESET_EXPIRE_MINUTES=60
+AUTH_PASSWORD_RESET_ROUTE=reset-password
+```
 
 ---
 
@@ -98,7 +106,6 @@ MAIL_PASSWORD=sonora
 MAIL_FROM_ADDRESS=sonora@local.test
 MAIL_FROM_NAME="Sonora"
 ```
-
 Con esa configuración, al pedir un cambio de contraseña desde
 `http://localhost:5173/admin` (o desde «He olvidado mi contraseña») el email
 aparece en Mailpit con el enlace.

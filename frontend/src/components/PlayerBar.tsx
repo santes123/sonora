@@ -145,11 +145,13 @@ export function PlayerBar() {
           <div className="flex items-center gap-0.5 sm:gap-2">
             {/* El aleatorio se reserva para pantallas con sitio: en móvil
                 portrait está en la página de reproducción actual, donde sí
-                caben todos los controles. */}
+                caben todos los controles. `max-sm:hidden` y no `hidden`: el
+                botón ya trae `inline-flex`, y dos utilidades de display
+                compiten entre sí. */}
             <button
               type="button"
               onClick={toggleShuffle}
-              className={cn(CONTROL_BTN, 'hidden sm:inline-flex', shuffle && 'text-accent-soft')}
+              className={cn(CONTROL_BTN, 'max-sm:hidden', shuffle && 'text-accent-soft')}
               aria-label={shuffle ? 'Desactivar reproducción aleatoria' : 'Activar reproducción aleatoria'}
               aria-pressed={shuffle}
               title="Aleatorio"

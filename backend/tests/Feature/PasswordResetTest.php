@@ -288,9 +288,33 @@ class PasswordResetTest extends TestCase
 
         $this->assertStringContainsString('Persona Receptora', $rendered);
         $this->assertStringContainsString('token-en-claro', $rendered);
-        $this->assertStringContainsString(
-            rtrim((string) config('app.url'), '/').'/reset-password/token-en-claro',
-            $rendered,
+        $this->assertStringContainsString($mail->resetUrl(), $rendered);
+    }
+
+    /**
+     * El enlace apunta a la SPA, no a la API.
+     *
+     * En desarrollo la aplicación se sirve en el 5173 y la API en el 8080: con
+     * la URL de la API el enlace del email no llevaría a ninguna parte.
+     */
+    public function test_the_link_points_to_the_frontend(): void
+    {
+        config(['app.frontend_url' => 'https://sonora.example.com']);
+
+        $user = User::factory()->create();
+        $mail = new PasswordResetMail($user, 'token-en-claro', now()->addHour());
+
+        $this->assertSame(
+            'https://sonora.example.com/reset-password/token-en-claro',
+            $mail->resetUrl(),
+        );
+
+        // Sin FRONTEND_URL se usa la URL de la aplicación.
+        config(['app.frontend_url' => '', 'app.url' => 'https://api.example.com']);
+
+        $this->assertSame(
+            'https://api.example.com/reset-password/token-en-claro',
+            $mail->resetUrl(),
         );
     }
 
