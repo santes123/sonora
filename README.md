@@ -16,6 +16,8 @@ Producción: `https://music.antoniogmportfolio.online`
 | [docs/02-despliegue-produccion.md](docs/02-despliegue-produccion.md) | Despliegue completo en el Ubuntu Server, nginx, medios, backups |
 | [docs/03-checklist-seguridad.md](docs/03-checklist-seguridad.md) | Checklist de seguridad antes de publicar |
 | [docs/04-guia-acceso-repositorio.md](docs/04-guia-acceso-repositorio.md) | **Cómo clonar el repo en el servidor** (HTTPS con token, credenciales, SSH con deploy key) |
+| [docs/05-configuracion-correo.md](docs/05-configuracion-correo.md) | **Dónde rellenar el correo de Gmail** (contraseña de aplicación, MAIL_*, pruebas) |
+| [docs/06-plan-lyrics-karaoke.md](docs/06-plan-lyrics-karaoke.md) | Plan (sin implementar) de las lyrics sincronizadas tipo karaoke |
 
 ---
 
