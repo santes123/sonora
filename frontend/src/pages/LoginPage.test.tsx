@@ -49,4 +49,17 @@ describe('LoginPage', () => {
 
     expect(screen.getByRole('link', { name: 'Crear una cuenta' })).toBeInTheDocument()
   })
+
+  it('ofrece el enlace para recuperar la contraseña', () => {
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByRole('link', { name: 'He olvidado mi contraseña' })).toHaveAttribute(
+      'href',
+      '/forgot-password',
+    )
+  })
 })

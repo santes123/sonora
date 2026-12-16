@@ -23,6 +23,14 @@ interface AuthContextValue {
     passwordConfirmation: string,
   ) => Promise<User>
   logout: () => Promise<void>
+  /**
+   * Sustituye el usuario en memoria y en la copia local.
+   *
+   * Se usa tras editar el perfil: la cabecera y el resto de la aplicación
+   * leen el usuario del contexto, así que sin esto seguirían mostrando el
+   * nombre anterior.
+   */
+  updateUser: (user: User) => void
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -149,9 +157,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const updateUser = useCallback((next: User) => {
+    setUser(next)
+    writeCachedUser(next)
+  }, [])
+
   const value = useMemo<AuthContextValue>(
-    () => ({ user, initialising, offline, login, register, logout }),
-    [user, initialising, offline, login, register, logout],
+    () => ({ user, initialising, offline, login, register, logout, updateUser }),
+    [user, initialising, offline, login, register, logout, updateUser],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

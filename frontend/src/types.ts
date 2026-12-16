@@ -155,3 +155,21 @@ export interface UploadResult {
   song: Song
   deduplicated: boolean
 }
+
+/**
+ * Estado de un enlace de cambio de contraseña.
+ *
+ * `email` viene enmascarado (solo se muestra para confirmar al usuario que el
+ * enlace es el suyo) y puede ser `null` si el enlace no es válido.
+ */
+export interface PasswordResetInfo {
+  valid: boolean
+  email: string | null
+  expires_at: string | null
+}
+
+/** Confirmación del envío de un enlace de cambio de contraseña. */
+export interface PasswordResetSent {
+  email: string
+  expires_at: string
+}

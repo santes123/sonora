@@ -144,6 +144,13 @@ export function LoginPage() {
               {fieldErrors.password}
             </p>
           ) : null}
+
+          <Link
+            to="/forgot-password"
+            className="text-accent-soft mt-2 inline-block text-xs font-semibold hover:underline"
+          >
+            He olvidado mi contraseña
+          </Link>
         </div>
 
         <button type="submit" disabled={pending} className="btn-primary w-full py-2.5">

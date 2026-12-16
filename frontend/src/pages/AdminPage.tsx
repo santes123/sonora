@@ -1,12 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Loader2, Save, ShieldCheck, UserPlus } from 'lucide-react'
+import { KeyRound, Loader2, Save, ShieldCheck, UserPlus } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { api, firstError } from '../lib/api'
 import { formatDate } from '../lib/format'
-import type { UserRole } from '../types'
+import type { User, UserRole } from '../types'
+
+/** Cuántas cuentas se cargan en cada página del listado. */
+const USERS_PER_PAGE = 20
 
 /**
  * Panel de administración.
@@ -25,6 +28,10 @@ export function AdminPage() {
 
   const isAdmin = user?.role === 'admin'
 
+  // Página del listado de cuentas: el backend pagina, así que el listado
+  // puede crecer sin que la página se haga interminable.
+  const [page, setPage] = useState(1)
+
   const settingsQuery = useQuery({
     queryKey: ['admin', 'settings'],
     queryFn: api.adminSettings,
@@ -32,8 +39,8 @@ export function AdminPage() {
   })
 
   const usersQuery = useQuery({
-    queryKey: ['admin', 'users'],
-    queryFn: () => api.adminUsers(),
+    queryKey: ['admin', 'users', page],
+    queryFn: () => api.adminUsers(USERS_PER_PAGE, page),
     enabled: isAdmin,
   })
 
@@ -111,6 +118,21 @@ export function AdminPage() {
 
     createUser.mutate()
   }
+
+  /**
+   * Envía al usuario un enlace para que cambie su propia contraseña.
+   *
+   * El backend se encarga del email: aquí solo se avisa de que se ha enviado.
+   */
+  const sendPasswordReset = useMutation({
+    mutationFn: (account: User) => api.sendPasswordReset(account.id),
+    onSuccess: (sent, account) => {
+      toast.success(
+        `Se ha enviado un email a ${sent?.email ?? account.email} con el enlace para cambiar la contraseña.`,
+      )
+    },
+    onError: (error) => toast.error(firstError(error)),
+  })
 
   if (!isAdmin) {
     return (
@@ -302,35 +324,54 @@ export function AdminPage() {
           Cuentas ({usersQuery.data?.meta.total ?? 0})
         </h2>
 
-        <ul className="mt-3 space-y-2">
-          {usersQuery.data?.data.map((account) => (
-            <li
-              key={account.id}
-              className="border-ink-700/70 bg-ink-900/40 flex items-center justify-between gap-3 rounded-xl border px-4 py-3"
-            >
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-white">{account.name}</p>
-                <p className="text-ink-400 truncate text-xs">{account.email}</p>
-              </div>
+        <ul className="mt-3 max-h-[26rem] space-y-2 overflow-y-auto pr-1">
+          {usersQuery.data?.data.map((account) => {
+            const sending =
+              sendPasswordReset.isPending && sendPasswordReset.variables?.id === account.id
 
-              <div className="flex shrink-0 items-center gap-3">
-                <span
-                  className={
-                    account.role === 'admin'
-                      ? 'text-accent-soft rounded-full bg-accent/15 px-2.5 py-1 text-xs font-semibold'
-                      : 'text-ink-300 rounded-full bg-ink-800 px-2.5 py-1 text-xs'
-                  }
-                >
-                  {account.role === 'admin' ? 'Administrador' : 'Usuario'}
-                </span>
-                {account.created_at ? (
-                  <span className="text-ink-500 hidden text-xs sm:inline">
-                    {formatDate(account.created_at)}
+            return (
+              <li
+                key={account.id}
+                className="border-ink-700/70 bg-ink-900/40 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-white">{account.name}</p>
+                  <p className="text-ink-400 truncate text-xs">{account.email}</p>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-2">
+                  <span
+                    className={
+                      account.role === 'admin'
+                        ? 'text-accent-soft rounded-full bg-accent/15 px-2.5 py-1 text-xs font-semibold'
+                        : 'text-ink-300 rounded-full bg-ink-800 px-2.5 py-1 text-xs'
+                    }
+                  >
+                    {account.role === 'admin' ? 'Administrador' : 'Usuario'}
                   </span>
-                ) : null}
-              </div>
-            </li>
-          ))}
+                  {account.created_at ? (
+                    <span className="text-ink-500 hidden text-xs sm:inline">
+                      {formatDate(account.created_at)}
+                    </span>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => sendPasswordReset.mutate(account)}
+                    disabled={sending}
+                    className="border-ink-600 text-ink-100 hover:border-ink-400 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                    title="Enviar un email para que el usuario cambie su contraseña"
+                  >
+                    {sending ? (
+                      <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <KeyRound className="size-3.5" aria-hidden="true" />
+                    )}
+                    Cambiar contraseña
+                  </button>
+                </div>
+              </li>
+            )
+          })}
         </ul>
 
         {usersQuery.isLoading ? (
@@ -339,6 +380,40 @@ export function AdminPage() {
 
         {usersQuery.data && usersQuery.data.data.length === 0 ? (
           <p className="text-ink-400 mt-3 text-sm">Todavía no hay cuentas.</p>
+        ) : null}
+
+        {usersQuery.data ? (
+          <nav
+            aria-label="Paginación de las cuentas"
+            className="mt-4 flex flex-wrap items-center justify-between gap-3"
+          >
+            <p className="text-ink-400 text-xs">
+              Página {usersQuery.data.meta.current_page ?? page} de{' '}
+              {usersQuery.data.meta.last_page ?? 1} · {usersQuery.data.meta.total ?? 0}{' '}
+              {usersQuery.data.meta.total === 1 ? 'cuenta' : 'cuentas'}
+            </p>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPage((value) => Math.max(1, value - 1))}
+                disabled={page <= 1 || usersQuery.isFetching}
+                className="btn-outline px-3 py-1.5 text-xs"
+              >
+                Anterior
+              </button>
+              <button
+                type="button"
+                onClick={() => setPage((value) => value + 1)}
+                disabled={
+                  page >= (usersQuery.data.meta.last_page ?? 1) || usersQuery.isFetching
+                }
+                className="btn-outline px-3 py-1.5 text-xs"
+              >
+                Siguiente
+              </button>
+            </div>
+          </nav>
         ) : null}
       </section>
     </div>

@@ -97,12 +97,14 @@ export function Topbar() {
           ) : null}
 
           {user ? (
-            <span
+            <Link
+              to="/profile"
               className="from-accent/80 to-hot/80 ml-1 flex size-9 items-center justify-center rounded-full bg-gradient-to-br text-sm font-bold text-white uppercase"
+              aria-label="Perfil de usuario"
               title={user.name}
             >
               {user.name.slice(0, 1)}
-            </span>
+            </Link>
           ) : null}
         </div>
       </div>

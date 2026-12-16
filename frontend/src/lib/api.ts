@@ -4,6 +4,8 @@ import type {
   DownloadUrl,
   HistoryEntry,
   Paginated,
+  PasswordResetInfo,
+  PasswordResetSent,
   Playlist,
   SiteSettings,
   Song,
@@ -192,8 +194,10 @@ export const api = {
     request<SiteSettings>('/admin/settings', { method: 'PATCH', body: changes }),
 
   /** Cuentas del sitio (panel de administración). */
-  adminUsers: (perPage = 50) =>
-    request<Paginated<User>>(`/admin/users${toQueryString({ per_page: perPage })}`),
+  adminUsers: (perPage = 50, page?: number) =>
+    request<Paginated<User>>(
+      `/admin/users${toQueryString({ per_page: perPage, page })}`,
+    ),
   createUser: (payload: {
     name: string
     email: string
@@ -205,6 +209,56 @@ export const api = {
       method: 'POST',
       body: payload,
     }),
+
+  /**
+   * Pide un enlace para cambiar la contraseña.
+   *
+   * La respuesta es siempre la misma, exista o no la cuenta: así no se puede
+   * averiguar qué correos están dados de alta.
+   */
+  requestPasswordReset: (email: string) =>
+    resource<{ message: string }>('/password-reset/request', {
+      method: 'POST',
+      body: { email },
+    }),
+
+  /**
+   * Comprueba si el enlace de cambio de contraseña sigue siendo válido.
+   */
+  passwordResetInfo: (token: string) => resource<PasswordResetInfo>(`/password-reset/${token}`),
+
+  /**
+   * Aplica la nueva contraseña usando el token del enlace recibido por email.
+   */
+  confirmPasswordReset: (token: string, password: string, passwordConfirmation: string) =>
+    resource<{ message: string }>(`/password-reset/${token}`, {
+      method: 'POST',
+      body: { password, password_confirmation: passwordConfirmation },
+    }),
+
+  /**
+   * Envía a un usuario un enlace para que cambie su propia contraseña.
+   */
+  sendPasswordReset: (userId: number) =>
+    resource<PasswordResetSent>(`/admin/users/${userId}/password-reset`, { method: 'POST' }),
+
+  /**
+   * Actualiza los datos del perfil (nombre y correo).
+   *
+   * `current_password` solo hace falta cuando se cambia el correo.
+   */
+  updateProfile: (payload: { name: string; email?: string; current_password?: string }) =>
+    resource<User>('/me/profile', { method: 'PATCH', body: payload }),
+
+  /**
+   * Sube la imagen de perfil.
+   */
+  uploadAvatar: (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+
+    return resource<User>('/me/avatar', { method: 'POST', body: form })
+  },
 
   songs: (query: SongQuery = {}, signal?: AbortSignal) =>
     request<Paginated<Song>>(`/songs${toQueryString(query)}`, { signal }),

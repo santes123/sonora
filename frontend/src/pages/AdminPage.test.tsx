@@ -9,13 +9,15 @@ const adminSettings = vi.fn()
 const updateAdminSettings = vi.fn()
 const adminUsers = vi.fn()
 const createUser = vi.fn()
+const sendPasswordReset = vi.fn()
 
 vi.mock('../lib/api', () => ({
   api: {
     adminSettings: () => adminSettings(),
     updateAdminSettings: (changes: unknown) => updateAdminSettings(changes),
-    adminUsers: () => adminUsers(),
+    adminUsers: (perPage?: number, page?: number) => adminUsers(perPage, page),
     createUser: (payload: unknown) => createUser(payload),
+    sendPasswordReset: (userId: number) => sendPasswordReset(userId),
   },
   firstError: (error: unknown) => (error instanceof Error ? error.message : 'Error'),
 }))
@@ -60,6 +62,10 @@ describe('AdminPage', () => {
       name: 'Persona Invitada',
       email: 'invitada@example.com',
       role: 'user',
+    })
+    sendPasswordReset.mockResolvedValue({
+      email: 'admin@sonora.local',
+      expires_at: '2026-01-01T10:00:00Z',
     })
   })
 
@@ -145,5 +151,52 @@ describe('AdminPage', () => {
 
     await waitFor(() => expect(screen.getByText('admin@sonora.local')).toBeInTheDocument())
     expect(screen.getByText('Cuentas (1)')).toBeInTheDocument()
+  })
+
+  it('envía un email para cambiar la contraseña de una cuenta', async () => {
+    const user = userEvent.setup()
+
+    renderPage()
+
+    await screen.findByText('admin@sonora.local')
+    await user.click(screen.getByRole('button', { name: 'Cambiar contraseña' }))
+
+    await waitFor(() => expect(sendPasswordReset).toHaveBeenCalledWith(1))
+    expect(toastSuccess).toHaveBeenCalledWith(
+      'Se ha enviado un email a admin@sonora.local con el enlace para cambiar la contraseña.',
+    )
+  })
+
+  it('avisa cuando no se puede enviar el email de cambio de contraseña', async () => {
+    const user = userEvent.setup()
+
+    sendPasswordReset.mockRejectedValue(new Error('El usuario ya tiene un enlace vigente.'))
+
+    renderPage()
+
+    await screen.findByText('admin@sonora.local')
+    await user.click(screen.getByRole('button', { name: 'Cambiar contraseña' }))
+
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith('El usuario ya tiene un enlace vigente.'),
+    )
+  })
+
+  it('pide la siguiente página de cuentas', async () => {
+    const user = userEvent.setup()
+
+    adminUsers.mockResolvedValue({
+      data: [{ id: 1, name: 'Administrador', email: 'admin@sonora.local', role: 'admin' }],
+      meta: { current_page: 1, last_page: 3, per_page: 20, total: 57 },
+    })
+
+    renderPage()
+
+    await screen.findByText('admin@sonora.local')
+    expect(screen.getByText(/Página 1 de 3/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Siguiente' }))
+
+    await waitFor(() => expect(adminUsers).toHaveBeenCalledWith(20, 2))
   })
 })
