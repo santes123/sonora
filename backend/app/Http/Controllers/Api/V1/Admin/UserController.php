@@ -7,6 +7,7 @@ use App\Http\Requests\Admin\CreateUserRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Services\Admin\CreateUserAction;
+use App\Services\Auth\SendPasswordResetLinkAction;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -44,5 +45,26 @@ class UserController extends Controller
         );
 
         return (new UserResource($user))->response()->setStatusCode(201);
+    }
+
+    /**
+     * Envía a un usuario el enlace para cambiar su contraseña.
+     *
+     * Es el camino que queda cuando "he olvidado mi contraseña" no sirve
+     * (el correo no llega, la casilla está llena o la cuenta se creó con
+     * Google): el administrador genera el enlace y el usuario lo recibe en
+     * su propia casilla. Los enlaces anteriores de ese usuario quedan
+     * invalidados, así que solo sirve el último.
+     */
+    public function sendPasswordReset(User $user, SendPasswordResetLinkAction $action): JsonResponse
+    {
+        $token = $action->execute($user);
+
+        return response()->json([
+            'data' => [
+                'email' => $user->email,
+                'expires_at' => $token->expires_at->toISOString(),
+            ],
+        ]);
     }
 }

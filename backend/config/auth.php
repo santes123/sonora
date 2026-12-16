@@ -103,6 +103,25 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Recuperación de contraseña (flujo propio)
+    |--------------------------------------------------------------------------
+    |
+    | Este proyecto no usa el broker de Laravel: el token es de un solo uso,
+    | se genera con 64 caracteres aleatorios y en la base de datos solo se
+    | guarda su hash sha256. Aquí se fija, en un único sitio, cuánto vive un
+    | enlace y en qué ruta del frontend está el formulario para cambiar la
+    | contraseña (la SPA consume el token desde la URL).
+    |
+    */
+
+    'password_reset' => [
+        'expire_minutes' => (int) env('AUTH_PASSWORD_RESET_EXPIRE_MINUTES', 60),
+        'token_length' => (int) env('AUTH_PASSWORD_RESET_TOKEN_LENGTH', 64),
+        'route' => env('AUTH_PASSWORD_RESET_ROUTE', 'reset-password'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Password Confirmation Timeout
     |--------------------------------------------------------------------------
     |

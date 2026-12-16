@@ -10,7 +10,9 @@ use App\Http\Controllers\Api\V1\GoogleAuthController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\HistoryController;
 use App\Http\Controllers\Api\V1\OfflineController;
+use App\Http\Controllers\Api\V1\PasswordResetController;
 use App\Http\Controllers\Api\V1\PlaylistController;
+use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Controllers\Api\V1\SettingsController;
 use App\Http\Controllers\Api\V1\SongController;
 use App\Http\Controllers\Api\V1\SongLikeController;
@@ -43,6 +45,20 @@ Route::prefix('v1')->group(function (): void {
     Route::get('/auth/google/redirect', [GoogleAuthController::class, 'redirect'])->name('auth.google.redirect');
     Route::get('/auth/google/callback', [GoogleAuthController::class, 'callback'])->name('auth.google.callback');
 
+    // Recuperación de contraseña: es público, pero con límites por IP y, en
+    // el pedido, también por correo (para que no sirva de spam).
+    Route::prefix('password-reset')->group(function (): void {
+        Route::post('/request', [PasswordResetController::class, 'request'])
+            ->middleware(['throttle:password-reset', 'throttle:password-reset-email'])
+            ->name('password-reset.request');
+        Route::get('/{token}', [PasswordResetController::class, 'show'])
+            ->middleware('throttle:password-reset')
+            ->name('password-reset.show');
+        Route::post('/{token}', [PasswordResetController::class, 'confirm'])
+            ->middleware('throttle:password-reset')
+            ->name('password-reset.confirm');
+    });
+
     Route::middleware('auth:sanctum')->group(function (): void {
         Route::get('/auth/me', [AuthController::class, 'me'])->name('auth.me');
         Route::post('/auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
@@ -64,6 +80,10 @@ Route::prefix('v1')->group(function (): void {
         Route::post('/songs/{song}/like', [SongLikeController::class, 'store'])->name('songs.like');
         Route::delete('/songs/{song}/like', [SongLikeController::class, 'destroy'])->name('songs.unlike');
         Route::get('/me/favorites', [FavoritesController::class, 'index'])->name('me.favorites');
+
+        // Perfil del usuario conectado: datos y avatar.
+        Route::patch('/me/profile', [ProfileController::class, 'update'])->name('me.profile.update');
+        Route::post('/me/avatar', [ProfileController::class, 'avatar'])->name('me.avatar.store');
 
         Route::get('/artists', [ArtistController::class, 'index'])->name('artists.index');
         Route::get('/artists/{artist}', [ArtistController::class, 'show'])->name('artists.show');
@@ -98,5 +118,9 @@ Route::prefix('v1')->group(function (): void {
         Route::patch('/settings', [AdminSettingsController::class, 'update'])->name('admin.settings.update');
         Route::get('/users', [AdminUserController::class, 'index'])->name('admin.users.index');
         Route::post('/users', [AdminUserController::class, 'store'])->name('admin.users.store');
+        // Envío del enlace para cambiar la contraseña de una cuenta.
+        Route::post('/users/{user}/password-reset', [AdminUserController::class, 'sendPasswordReset'])
+            ->middleware('throttle:admin-password-reset')
+            ->name('admin.users.password-reset');
     });
 });
